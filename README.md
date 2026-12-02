@@ -1,162 +1,183 @@
-# ORBIT
-## Operational Reliability Blueprint & Incident Toolkit
+<div align="center">
+  <img src="assets/devpost-thumbnail.png" alt="ORBIT — Operational Reliability Blueprint & Incident Toolkit" width="100%" />
+  <br />
+  <img src="assets/orbit-mark.svg" alt="ORBIT logo" width="96" />
+  <h1>ORBIT</h1>
+  <p><strong>Operational Reliability Blueprint &amp; Incident Toolkit</strong></p>
+  <p>A domain-specific language for describing, checking and rehearsing the reliability of mission-critical infrastructure.</p>
+  <p>
+    <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" />
+    <img alt="No runtime dependencies" src="https://img.shields.io/badge/runtime-zero%20dependencies-16a085" />
+    <img alt="Tests" src="https://img.shields.io/badge/tests-26%20passing-6f42c1" />
+    <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-2ea44f" />
+    <img alt="Syntax Summit 2027" src="https://img.shields.io/badge/Syntax%20Summit-2027-0b7285" />
+  </p>
+</div>
 
-**A domain-specific language for describing, validating and rehearsing safe operational procedures for mission-critical systems.**
+---
 
-ORBIT gives infrastructure and mission-operations engineers a compact way to declare resources, telemetry watches, safety policies, failure drills and recovery runbooks. Its compiler turns those declarations into actionable artefacts; its interpreter runs deterministic, offline scenarios so teams can rehearse failure and recovery without touching production systems.
+## The problem
 
-> **Core idea:** Make operational intent executable, inspectable and safer before anyone executes a real change.
+Mission-critical environments are described across monitoring rules, dashboards, runbooks, change procedures and engineers' heads. The result is a gap between **what operators expect**, **what monitoring detects**, and **what recovery procedures actually verify**.
 
-## Why ORBIT?
+ORBIT gives those operational expectations one small, readable language. It lets an engineer declare resources, monitoring conditions, guardrails, failure drills and recovery steps in one specification, then checks and compiles that specification into useful operational artefacts.
 
-Operational procedures are often scattered across monitoring rules, runbooks, tickets and the memories of experienced engineers. ORBIT brings those concerns into one explicit, reviewable program.
+## See it in 60 seconds
 
-It is inspired by the practical needs of high-availability computing and Earth-observation data reception: a monitoring signal is useful only when the team understands its operational meaning, the safe response and how recovery is verified.
-
-## Capabilities
-
-- **Purpose-built syntax** for resources, signals, policies, drills and runbooks.
-- **Lexer and parser** that turn source text into a structured representation.
-- **Semantic validation** for duplicate identifiers, unknown references, invalid thresholds and unsafe plans.
-- **Safety analysis** for approval requirements, prohibited actions and recovery verification.
-- **Interpreter** for deterministic failure-injection simulations.
-- **Compiler outputs** including Prometheus alert rules, JSON execution plans and Markdown runbooks.
-- **Developer experience** with diagnostics, examples, tests and editor support.
-- **Offline by design:** no production credentials, no live infrastructure control and no destructive execution.
-
-## Quick start
-
-Requirements: Python 3.10 or later. No third-party runtime dependencies are required for the core CLI.
+Run the complete walkthrough with `bash scripts/demo.sh`.
 
 ```bash
 git clone https://github.com/brandosabatini/orbit-dsl.git
 cd orbit-dsl
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-orbit --help
+
+# Run the standard-library-only test suite
+python -m unittest discover -s tests -v
+
+# Validate the computing-infrastructure example
+python -m orbit validate examples/cms-resilience.orbit
+
+# Rehearse a monitoring failure using local fixtures
+python -m orbit simulate examples/cms-resilience.orbit --scenario primary_unavailable
+
+# Compile Prometheus rules, runbooks and a JSON plan
+python -m orbit compile examples/cms-resilience.orbit --out build
 ```
 
-If you prefer not to install the package, run the CLI from the repository using the documented module invocation in `docs/USAGE.md`.
+## What ORBIT does
 
-## A taste of the language
+| Capability | What it provides |
+|---|---|
+| Lexer and parser | Location-aware tokenisation and recursive-descent parsing for ORBIT 1.0 |
+| Semantic analyser | Reference checking, required-field validation, duration checks and actionable diagnostics |
+| Safety invariants | Rejects live drills and forbidden destructive capabilities; drills must be explicitly simulated |
+| Interpreter | Deterministic failure scenarios with alert, runbook and drill outcomes |
+| Prometheus backend | Generates Prometheus alerting-rule YAML from `watch` declarations |
+| Runbook backend | Generates operator-facing Markdown procedures |
+| Execution plan | Emits a normalized JSON representation for downstream tooling |
+| Editor support | VS Code TextMate grammar and language configuration |
+
+## The language at a glance
 
 ```orbit
-orbit "CMS online cluster" {
-  resource prometheus_pair {
-    kind: monitoring
-    criticality: critical
-    replicas: 2
-  }
+ORBIT 1.0
 
-  watch scrape_health {
-    target: prometheus_pair
-    signal: up
-    when: below 1
-    for: 2m
-    severity: critical
-    alert: "PrometheusScrapeUnavailable"
-  }
+mission "Online Data Acquisition Reliability" {
+  owner "DAQ Operations";
+  environment production;
+}
 
-  policy safe_recovery {
-    require_approval: true
-    verify_recovery: true
-    prohibit: [production_write, credential_access]
-  }
+resource prometheus_primary : prometheus {
+  role metrics;
+  criticality critical;
+  endpoint "http://prometheus-primary.example:9090";
+  selector "job=\"prometheus-primary\"";
+}
 
-  drill prometheus_loss {
-    inject: scrape_health
-    expect: alert_firing
-    recover: restart_standby
-    verify: scrape_health
-  }
+watch prometheus_availability {
+  target prometheus_primary;
+  metric "up";
+  when value < 1;
+  every 30s;
+  sustain 2m;
+  severity critical;
+  summary "Primary Prometheus endpoint is unreachable";
+  action page;
+}
+
+policy production_guardrails {
+  deny delete_data;
+  require_approval change;
+  require_simulation all_drills;
+}
+
+drill prometheus_primary_failover {
+  target prometheus_primary;
+  scenario primary_unavailable;
+  mode simulate;
+  expect secondary_prometheus_healthy;
+  within 60s;
+}
+
+runbook telemetry_blindness {
+  trigger prometheus_availability;
+  severity critical;
+  step "Check primary host and exporter reachability.";
+  step "Verify the secondary Prometheus instance is scraping.";
 }
 ```
 
-Consult `examples/` for the actual syntax supported by the current implementation. The example above is an illustrative overview, not a promise that every keyword is implemented.
+The full language reference, grammar and examples are in [`docs/LANGUAGE.md`](docs/LANGUAGE.md).
 
 ## Architecture
 
-```text
-.orbit source
-     |
-     v
- Lexer -> Parser -> AST
-                  |
-                  v
-            Semantic analyser
-                  |
-          +-------+--------+
-          |                |
-          v                v
-       Compiler         Interpreter
-          |                |
-    +-----+------+         v
-    |     |      |   Deterministic
- Prometheus JSON  Markdown simulation
-   rules  plan   runbook
-```
+![ORBIT compiler pipeline](assets/architecture.svg)
 
-See `docs/ARCHITECTURE.md` and `assets/architecture.png`.
+1. **Lex** — source text becomes typed tokens with source locations.
+2. **Parse** — a recursive-descent parser builds a structured program model.
+3. **Analyse** — references, types, required fields and safety invariants are checked.
+4. **Interpret** — scenarios are evaluated against deterministic offline fixtures.
+5. **Compile** — validated declarations generate Prometheus rules, Markdown runbooks and a JSON plan.
 
-## Demonstrations
+No network connection is made by the compiler or simulator. The Prometheus output is generated as a file; it is not automatically installed or loaded into a monitoring system.
 
-- `examples/cms_cluster.orbit` — high-availability monitoring for a computing cluster.
-- `examples/satellite_downlink.orbit` — satellite telemetry and downlink operations.
-- `examples/` — additional negative and safety cases.
+## Example scenarios
 
-Use `orbit validate`, `orbit compile` and `orbit simulate` as shown in `docs/USAGE.md`. Generated files go to a local output directory; no live services are contacted.
+- **`primary_unavailable`** — the primary Prometheus endpoint drops; the failover expectation is checked and the related runbook is surfaced.
+- **`mimir_replication_loss`** — the simulated Mimir ring falls below its configured member threshold.
+- **`satellite_link_loss`** — a ground-segment receiver loses downlink lock; the telemetry-recovery runbook is identified.
+- **`healthy`** — baseline operation with no injected fault.
 
-## Outputs
+The CMS-style and satellite examples demonstrate that ORBIT is not a wrapper around one product. It is an operations language with adapters that can target different mission-critical domains.
 
-| Backend | Purpose |
-|---|---|
-| Prometheus YAML | Export alert-rule definitions for a monitoring stack |
-| JSON | Machine-readable execution and validation plan |
-| Markdown | Operator-facing incident and recovery runbook |
+## Install
 
-## Safety model
-
-ORBIT is a planning, validation and rehearsal tool. It does not execute shell commands, make API calls to infrastructure, change monitoring systems or restart services. A drill changes only the in-memory simulation state. Generated alerts and runbooks are artefacts for human review.
-
-## Project structure
-
-```text
-.
-├── assets/                 # Thumbnail and architecture visuals
-├── docs/                   # Language reference, architecture and demo notes
-├── examples/               # Computing and satellite operational programs
-├── orbit/                  # Lexer, parser, AST, validation, compiler, interpreter
-├── tests/                  # Automated tests
-├── vscode-orbit/           # VS Code language support
-├── scripts/                # Demo and publishing helpers
-├── .github/workflows/      # CI
-├── pyproject.toml
-├── LICENSE
-└── README.md
-```
-
-The exact tree may evolve as the implementation develops. Start with `docs/USAGE.md` for commands verified by the current release.
-
-## Development
+Python 3.10 or newer is required. There are no runtime dependencies.
 
 ```bash
-python -m pytest -q
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -e .
+orbit --version
 ```
 
-Run the examples and inspect generated outputs before recording a demonstration. See `CONTRIBUTING.md`.
+## CLI reference
 
-## Hackathon
+```text
+orbit validate FILE
+orbit plan FILE
+orbit simulate FILE [--scenario healthy|primary_unavailable|mimir_replication_loss|satellite_link_loss]
+orbit compile FILE [--out DIRECTORY]
+```
 
-Built for **Syntax Summit**. The design prioritises language innovation, compiler/interpreter implementation, operational relevance and a clear developer experience.
+## Safety model and limitations
+
+ORBIT is a **specification, validation and simulation tool**, not an autonomous infrastructure operator.
+
+- Drills must use `mode simulate`; attempts to request live execution are rejected.
+- The language has no shell, arbitrary code, HTTP client, SSH client or infrastructure write primitive.
+- The analyser blocks policies that attempt to permit destructive capabilities such as `delete_data`.
+- Generated Prometheus rules and runbooks must be reviewed and integrated through the operator's normal change-control process.
+- The current simulator uses deterministic built-in fixtures. It does not claim to model the timing, topology or failure semantics of a real cluster.
+- Prometheus rule syntax is generated from declared metrics, selectors and thresholds; operators remain responsible for validating metric names and selectors against their own environment.
+
+This explicit boundary is intentional: operational rehearsal should be possible without creating another way to accidentally damage production.
+
+## Project status
+
+**Hackathon prototype — ORBIT language version 1.0, compiler package 0.1.0.** The current release focuses on the core language, static validation, offline interpretation and Prometheus/Markdown/JSON backends. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for next steps.
+
+## Contributing
+
+Issues and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before proposing a language change. Syntax changes should include parser tests, semantic tests, one example and an update to the language reference.
+
+## Acknowledgements
+
+ORBIT is an independent hackathon prototype inspired by operational challenges common to large computing facilities and satellite ground segments. It is not affiliated with or endorsed by CERN, EUMETSAT, Prometheus, Grafana Labs or any other organisation or vendor.
 
 ## Author
 
-**Brando Marzio Sabatini** — Computing Infrastructure Engineer and technical author, with experience in mission-critical computing, observability and satellite data-centre operations.
-
-- GitHub: [@brandosabatini](https://github.com/brandosabatini)
-- Project: [ORBIT DSL](https://github.com/brandosabatini/orbit-dsl)
+**Brando Marzio Sabatini** — Computing Infrastructure Engineer and technical author. The project draws on experience in infrastructure observability, Linux operations, hardware lifecycle management and satellite data-centre operations.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [`LICENSE`](LICENSE).

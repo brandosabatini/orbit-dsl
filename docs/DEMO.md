@@ -1,35 +1,70 @@
 # Five-minute ORBIT demo script
 
-## Recording goal
-Show that ORBIT is a language with a real toolchain, not just a concept or a static dashboard. Keep the terminal, source file and generated outputs readable. Record a clean terminal session with no private infrastructure names, tokens or internal hostnames.
+## Goal
+
+Show a real language toolchain: parse and validate an operational program, compile multiple outputs, simulate a failure, and demonstrate that unsafe intent is rejected. Keep the terminal and source readable. Use only synthetic examples; do not show confidential infrastructure identifiers, production data, credentials or internal configurations.
 
 ## 0:00–0:25 — The problem
-Say: “Operational reliability knowledge is fragmented. Monitoring tells us something is wrong; runbooks explain what to do; safety policy explains what must not happen. ORBIT puts those pieces into one declarative language.”
 
-Show the README title and the architecture diagram.
+Say: “Operational knowledge is fragmented. Monitoring tells us something is wrong; runbooks explain what to do; safety policy explains what must not happen. ORBIT puts those operational concepts into one domain-specific language.”
 
-## 0:25–1:10 — Read the language
-Open `examples/cms_cluster.orbit`. Point out resource, watch, policy and drill declarations. Explain that the syntax is designed around the operational domain.
+Show the repository README and architecture diagram.
+
+## 0:25–1:10 — The language
+
+Open `examples/cms-resilience.orbit`. Point out the mission, resources, watches, policy, drill and runbook declarations. Explain that the syntax is designed around the operational domain rather than general-purpose programming constructs.
 
 ## 1:10–1:50 — Validate and compile
-Run the exact validation and compile commands from `docs/USAGE.md`. Show a successful validation, then inspect generated Prometheus YAML and JSON. Briefly explain the compiler stages.
+
+Run:
+
+```bash
+python -m orbit validate examples/cms-resilience.orbit
+python -m orbit compile examples/cms-resilience.orbit --out build
+```
+
+Show the generated `build/prometheus-rules.yml`, `build/execution-plan.json` and `build/runbooks/` files. Explain the lexer → parser → semantic analysis → compiler pipeline.
 
 ## 1:50–3:10 — Simulate an incident
-Run the example failure drill using the exact command from `docs/USAGE.md`. Show the injected fault, alert transition, selected recovery procedure and verification result. Emphasise that the simulator uses local in-memory state only.
 
-## 3:10–4:05 — Show safety validation
-Run the negative example or invalid-program fixture documented in `docs/USAGE.md`. Show the diagnostic and explain how the analyser catches an invalid reference or unsafe policy before execution.
+Run:
 
-## 4:05–4:40 — Show the second domain
-Open the satellite downlink example. Explain that the same language model can describe telemetry reception and recovery, not only compute infrastructure.
+```bash
+python -m orbit simulate examples/cms-resilience.orbit --scenario primary_unavailable
+```
+
+Show the injected fault, alert transition, selected runbook and drill result. Emphasise that the simulator uses local deterministic fixtures only.
+
+## 3:10–4:05 — Safety validation
+
+Run:
+
+```bash
+python -m orbit validate examples/invalid-unsafe.orbit
+```
+
+Show the non-zero exit and diagnostic. Explain how the analyser rejects unsafe operational intent before simulation or compilation.
+
+## 4:05–4:40 — A second domain
+
+Run:
+
+```bash
+python -m orbit validate examples/satellite-telemetry.orbit
+python -m orbit simulate examples/satellite-telemetry.orbit --scenario satellite_link_loss
+```
+
+Explain how the same language concepts apply to satellite telemetry reception.
 
 ## 4:40–5:00 — Close
-Say: “ORBIT makes operational intent executable, inspectable and safer to rehearse. One small language, multiple outputs, and no production side effects.”
+
+Say: “ORBIT makes operational intent explicit, compilable and safer to rehearse. One small language, multiple useful outputs, and no production side effects.”
 
 ## Before recording
-- Run the full test suite.
-- Execute every command you plan to show; copy exact commands from `docs/USAGE.md`.
-- Use a clean terminal with a large font.
-- Close unrelated windows and hide personal notifications.
-- Do not show CERN internal systems, hostnames, addresses, logs, credentials or confidential configurations.
+
+- Run `python -m unittest discover -s tests -v` and `bash scripts/demo.sh`.
+- Copy commands from this file and ensure the installed build still accepts them.
+- Use a clean terminal with a large font and close unrelated windows.
+- Do not show CERN internal systems, hostnames, data, tickets, credentials or confidential configurations.
 - Keep the final video below five minutes.
+- Make clear which parts are implemented and which are future roadmap items.
